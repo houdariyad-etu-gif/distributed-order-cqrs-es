@@ -1,0 +1,13 @@
+server:
+  port: ${ANALYTICS_PORT:9084}
+
+spring:
+  application:
+    name: analytics-service
+  config:
+    import: "optional:configserver:${CONFIG_URI:http://localhost:8888}"
+
+logging:
+  level:
+    org.apache.kafka.streams.processor.internals: WARN
+    ma.enset.distributedorders: DEBUG

@@ -1,0 +1,43 @@
+# Kafka Streams topology for the real-time analytics microservice.
+spring:
+  kafka:
+    streams:
+      application-id: analytics-service
+      # Everything below is a real org.apache.kafka.streams.StreamsConfig key; Boot forwards
+      # spring.kafka.streams.properties.* to the streams client only, not the consumer ones.
+      properties:
+        # RocksDB state for the window store. Losing it is not a correctness problem — the
+        # topology replays order-events-analytics and recomputes — but it is a latency one.
+        state.dir: ${KAFKA_STREAMS_STATE_DIR:/tmp/kafka-streams}
+        # Windows are 5s wide, so committing once a second keeps the published series dense
+        # without turning every record into its own changelog write.
+        commit.interval.ms: ${STREAMS_COMMIT_INTERVAL_MS:1000}
+        num.stream.threads: ${STREAMS_THREADS:1}
+        # At-least-once is the default and is the right promise here: a window total may be
+        # emitted twice, never once and a half. Rows are keyed by window start, so a consumer
+        # can overwrite instead of add.
+        processing.guarantee: at_least_once
+        default.deserialization.exception.handler: org.apache.kafka.streams.errors.LogAndContinueExceptionHandler
+        consumer:
+          # The analytics topic is short-lived; always read it from the beginning so a fresh
+          # instance can rebuild its windows instead of starting empty and waiting for traffic.
+          auto.offset.reset: earliest
+
+app:
+  # Item 8 of the subject: a tumbling window of exactly 5 seconds.
+  window-seconds: ${APP_WINDOW_SECONDS:5}
+  order-events-topic: ${APP_ORDER_EVENTS_TOPIC:order-events-analytics}
+  output-topic: ${APP_OUTPUT_TOPIC:analytics-orders-window}
+  service-name: analytics-service
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER:http://localhost:8761}/eureka/
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${random.uuid}
+
+logging:
+  level:
+    org.apache.kafka.streams: INFO
