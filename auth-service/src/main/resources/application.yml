@@ -1,0 +1,17 @@
+server:
+  port: ${AUTH_PORT:9000}
+
+spring:
+  application:
+    name: auth-service
+  config:
+    import: "optional:configserver:${CONFIG_URI:http://localhost:8888}"
+  # Users live in their own embedded database: the identity store is not part of any
+  # bounded context's read model, and accounts must survive a projection rebuild.
+  h2:
+    console:
+      enabled: ${AUTH_H2_CONSOLE:false}
+
+logging:
+  level:
+    ma.enset.distributedorders.auth: INFO

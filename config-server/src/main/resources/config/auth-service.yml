@@ -1,0 +1,35 @@
+spring:
+  datasource:
+    url: ${AUTH_DB_URL:jdbc:h2:mem:authdb;DB_CLOSE_DELAY=-1}
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+
+app:
+  jwt:
+    # RSA is used so that verifiers (the gateway) never hold a signing secret.
+    # Public key below is exported to the gateway; private key stays here.
+    issuer: ${APP_JWT_ISSUER:distributed-order-system}
+    access-token-minutes: ${APP_JWT_ACCESS_MINUTES:30}
+    refresh-token-minutes: ${APP_JWT_REFRESH_MINUTES:1440}
+    key-size: 2048
+    # If set, this PEM pair is used instead of an ephemeral one generated at boot.
+    # Leaving it empty is fine for the exam, but every restart invalidates tokens
+    # and breaks the gateway until it is restarted too.
+    private-key-pem: ${APP_JWT_PRIVATE_KEY_PEM:}
+    public-key-pem: ${APP_JWT_PUBLIC_KEY_PEM:}
+  bootstrap:
+    # Pre-loads demo accounts so the SPA can be shown without an admin flow.
+    enabled: ${APP_BOOTSTRAP_ENABLED:true}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER:http://localhost:8761}/eureka/
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${random.uuid}
