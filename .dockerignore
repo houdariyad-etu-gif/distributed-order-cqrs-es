@@ -1,0 +1,26 @@
+# The Spring images are built from the repository root so one Maven reactor can satisfy
+# the common module. Anything below would either be copied into the build stage and
+# rebuilt from stale output, or inflate the context by hundreds of megabytes.
+
+# Previous Maven output: the image must compile from source, not reuse a local target/.
+target/
+**/target/
+
+# The SPA is a separate image with its own context; a Java build never reads it, and
+# node_modules alone would dominate the transfer.
+frontend/
+
+# Git metadata and local runtime files.
+.git/
+.gitattributes
+.gitignore
+*.pdf
+
+# Secrets never belong in an image layer, even throwaway demo ones.
+.env
+.env.local
+*.pem
+*.key
+
+docs/
+*.md

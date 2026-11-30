@@ -1,0 +1,432 @@
+name: distributed-order-system
+
+networks:
+  dos:
+    driver: bridge
+
+volumes:
+  kafka-data:
+  mysql-customer-data:
+  mysql-inventory-data:
+  mysql-order-data:
+  analytics-state:
+
+x-spring-boot-service: &spring-boot-service
+  restart: unless-stopped
+  networks: [dos]
+
+# A YAML merge replaces a whole key rather than deep-merging it, so a service that adds
+# its own depends_on must pull these back in explicitly to keep waiting for the broker.
+x-kafka-deps: &kafka-deps
+  kafka:
+    condition: service_healthy
+  topic-init:
+    condition: service_completed_successfully
+
+# Every Spring container reaches the other services by compose service name, not by
+# localhost. Each key still honours its own default, so running a service from an IDE
+# against this same broker needs no change to the YAML files.
+x-service-env: &service-env
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  EUREKA_SERVER: http://eureka-server:8761
+  CONFIG_URI: http://config-server:8888
+  AXON_AXONSERVER_ENABLED: "false"
+  MYSQL_USER: ${MYSQL_USER}
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+
+services:
+
+  # ---------------------------------------------------------------- infra ----
+  kafka:
+    image: apache/kafka:4.2.2
+    container_name: dos-kafka
+    # Two client listeners on purpose. Containers use INTERNAL://kafka:9092; a service run
+    # from an IDE on the host uses EXTERNAL, whose advertised address is what the broker
+    # hands back after the bootstrap request. One listener cannot serve both, because the
+    # name "kafka" does not resolve outside this network.
+    #
+    # The Apache image is used rather than a Bitnami one: bitnami/kafka is no longer
+    # published on Docker Hub, so `docker compose up` would fail on a fresh machine.
+    ports: ["${KAFKA_PORT}:9094"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: INTERNAL://:9092,EXTERNAL://:9094,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://${KAFKA_ADVERTISED_LISTENERS_PLAINTEXT}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 72
+      KAFKA_NUM_PARTITIONS: 3
+      # Single broker: without these the internal topics ask for replication factor 3 and
+      # the first consumer group never manages to commit an offset.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    volumes: ["kafka-data:/var/lib/kafka/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+    networks: [dos]
+
+  # Creates every topic once, then exits. Keeps auto-creation disabled so a
+  # typo in a topic name fails loudly instead of silently forking a new topic.
+  topic-init:
+    image: apache/kafka:4.2.2
+    container_name: dos-topic-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    # A literal block scalar, not a folded one. Under ">", the continuation lines of the
+    # topic list are indented deeper than the first line, so YAML keeps their newlines and
+    # bash receives a "for" statement cut in half.
+    command:
+      - |
+        set -e
+        topics="
+          customer-axon-events inventory-axon-events order-axon-events
+          customer-events inventory-events order-events
+          inventory-commands
+          order-events-analytics analytics-orders-window"
+        for t in $$topics; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+            --topic $$t --partitions 3 --replication-factor 1
+        done
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
+    networks: [dos]
+
+  mysql-customer:
+    image: mysql:8.4
+    container_name: dos-mysql-customer
+    ports: ["3307:3306"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: customer_db
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    volumes: ["mysql-customer-data:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [dos]
+
+  mysql-inventory:
+    image: mysql:8.4
+    container_name: dos-mysql-inventory
+    ports: ["3308:3306"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: inventory_db
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    volumes: ["mysql-inventory-data:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [dos]
+
+  mysql-order:
+    image: mysql:8.4
+    container_name: dos-mysql-order
+    ports: ["3309:3306"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: order_db
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    volumes: ["mysql-order-data:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [dos]
+
+  # -------------------------------------------------- technical services ----
+  eureka-server:
+    <<: *spring-boot-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: { MODULE: eureka-server }
+    image: dos/eureka-server:1.0.0
+    container_name: dos-eureka
+    ports: ["${EUREKA_PORT}:8761"]
+    # Registry only: no broker, no database. Everything else waits for it instead.
+
+  config-server:
+    <<: *spring-boot-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: { MODULE: config-server }
+    image: dos/config-server:1.0.0
+    container_name: dos-config
+    ports: ["${CONFIG_PORT}:8888"]
+    environment:
+      SPRING_PROFILES_ACTIVE: native
+    depends_on:
+      eureka-server:
+        condition: service_started
+
+  auth-service:
+    <<: *spring-boot-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: { MODULE: auth-service }
+    image: dos/auth-service:1.0.0
+    container_name: dos-auth
+    ports: ["${AUTH_PORT}:9000"]
+    environment:
+      <<: *service-env
+      # The account store is in-memory H2 recreated at each boot (see auth-service.yml):
+      # demo users are reseeded, and any token issued before a restart is deliberately
+      # rejected because the signing key is regenerated too.
+      AUTH_DB_URL: jdbc:h2:mem:authdb;DB_CLOSE_DELAY=-1
+    depends_on:
+      config-server:
+        condition: service_started
+
+  api-gateway:
+    <<: *spring-boot-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: { MODULE: api-gateway }
+    image: dos/api-gateway:1.0.0
+    container_name: dos-gateway
+    ports: ["${GATEWAY_PORT}:8080"]
+    environment:
+      <<: *service-env
+      # Inside this network the browser-facing localhost:9000 does not exist; the gateway
+      # must fetch the JWKS from the auth container, or every token it receives is rejected.
+      APP_JWT_JWKS: http://auth-service:9000/oauth2/jwks
+      APP_JWT_ISSUER: ${APP_JWT_ISSUER}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+    depends_on:
+      # lb:// URIs resolve through the registry, so the gateway is useless before Eureka
+      # is up; it reads its route table and JWKS policy from the config server.
+      eureka-server:
+        condition: service_started
+      auth-service:
+        condition: service_started
+      config-server:
+        condition: service_started
+
+  # ------------------------------------------- Customer-Service (CQRS) ------
+  customer-command:
+    <<: *spring-boot-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: { MODULE: customer-command-service }
+    image: dos/customer-command:1.0.0
+    container_name: dos-customer-command
+    ports: ["${CUSTOMER_CMD_PORT}:9081"]
+    environment:
+      <<: *service-env
+      AXON_KAFKA_DEFAULT_TOPIC: customer-axon-events
+      APP_EVENTS_TOPIC: customer-events
+      # Same schema as customer-query: the command side's tables are Axon's event log, the
+      # query side's are the projection. Different tables, one database per bounded context.
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-customer:3306/customer_db
+    depends_on:
+      <<: *kafka-deps
+      mysql-customer:
+        condition: service_healthy
+      config-server:
+        condition: service_started
+
+  customer-query:
+    <<: *spring-boot-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: { MODULE: customer-query-service }
+    image: dos/customer-query:1.0.0
+    container_name: dos-customer-query
+    ports: ["${CUSTOMER_QRY_PORT}:9181"]
+    environment:
+      <<: *service-env
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-customer:3306/customer_db
+      APP_EVENTS_TOPIC: customer-events
+    depends_on:
+      <<: *kafka-deps
+      mysql-customer:
+        condition: service_healthy
+      config-server:
+        condition: service_started
+
+  # ------------------------------------------ Inventory-Service (CQRS) ------
+  inventory-command:
+    <<: *spring-boot-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: { MODULE: inventory-command-service }
+    image: dos/inventory-command:1.0.0
+    container_name: dos-inventory-command
+    ports: ["${INVENTORY_CMD_PORT}:9082"]
+    environment:
+      <<: *service-env
+      AXON_KAFKA_DEFAULT_TOPIC: inventory-axon-events
+      APP_EVENTS_TOPIC: inventory-events
+      # The saga's write channel into this context; keyed by productId inside the service.
+      APP_COMMAND_TOPIC: inventory-commands
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-inventory:3306/inventory_db
+    depends_on:
+      <<: *kafka-deps
+      mysql-inventory:
+        condition: service_healthy
+      config-server:
+        condition: service_started
+
+  inventory-query:
+    <<: *spring-boot-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: { MODULE: inventory-query-service }
+    image: dos/inventory-query:1.0.0
+    container_name: dos-inventory-query
+    ports: ["${INVENTORY_QRY_PORT}:9182"]
+    environment:
+      <<: *service-env
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-inventory:3306/inventory_db
+      APP_EVENTS_TOPIC: inventory-events
+    depends_on:
+      <<: *kafka-deps
+      mysql-inventory:
+        condition: service_healthy
+      config-server:
+        condition: service_started
+
+  # ---------------------------------------------- Order-Service (CQRS) ------
+  order-command:
+    <<: *spring-boot-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: { MODULE: order-command-service }
+    image: dos/order-command:1.0.0
+    container_name: dos-order-command
+    ports: ["${ORDER_CMD_PORT}:9083"]
+    environment:
+      <<: *service-env
+      AXON_KAFKA_DEFAULT_TOPIC: order-axon-events
+      APP_EVENTS_TOPIC: order-events
+      APP_ANALYTICS_TOPIC: order-events-analytics
+      APP_INVENTORY_COMMAND_TOPIC: inventory-commands
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-order:3306/order_db
+    depends_on:
+      <<: *kafka-deps
+      mysql-order:
+        condition: service_healthy
+      config-server:
+        condition: service_started
+
+  order-query:
+    <<: *spring-boot-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: { MODULE: order-query-service }
+    image: dos/order-query:1.0.0
+    container_name: dos-order-query
+    ports: ["${ORDER_QRY_PORT}:9183"]
+    environment:
+      <<: *service-env
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-order:3306/order_db
+      APP_EVENTS_TOPIC: order-events
+    depends_on:
+      <<: *kafka-deps
+      mysql-order:
+        condition: service_healthy
+      config-server:
+        condition: service_started
+
+  # -------------------------------------------------- Kafka Streams ---------
+  analytics-service:
+    <<: *spring-boot-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: { MODULE: analytics-service }
+    image: dos/analytics-service:1.0.0
+    container_name: dos-analytics
+    ports: ["${ANALYTICS_PORT}:9084"]
+    environment:
+      <<: *service-env
+      # Streams writes its state stores here; the volume below makes a container restart
+      # cheap, and without it the topology simply rebuilds from the topic.
+      KAFKA_STREAMS_STATE_DIR: /var/kafka-streams
+      APP_ORDER_EVENTS_TOPIC: order-events-analytics
+      APP_OUTPUT_TOPIC: analytics-orders-window
+      APP_WINDOW_SECONDS: "5"
+    volumes:
+      - analytics-state:/var/kafka-streams
+    depends_on:
+      <<: *kafka-deps
+      config-server:
+        condition: service_started
+
+  # ----------------------------------------------------- Frontend -----------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: dos/frontend:1.0.0
+    container_name: dos-frontend
+    ports: ["${FRONTEND_PORT}:80"]
+    depends_on:
+      api-gateway:
+        condition: service_started
+    networks: [dos]
+    restart: unless-stopped
+
+  # ---------------------------------------------------- demo instrumentation --
+  # Two browsers for the running system, so a demonstration does not depend on remembering
+  # topic names or table schemas. Both are published on the loopback interface only:
+  # neither has any authentication of its own, and the stack is already the one a grader
+  # leaves running while other things happen on the machine.
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:0.7.2
+    container_name: dos-kafka-ui
+    ports: ["127.0.0.1:${KAFKA_UI_PORT}:8080"]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: distributed-order-system
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      DYNAMIC_CONFIG_ENABLED: "true"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks: [dos]
+    restart: unless-stopped
+
+  # One container for three MySQL instances. phpmyadmin binds to a single server per
+  # container, so the same job would need three of them and three sets of credentials.
+  db-admin:
+    image: adminer:5
+    container_name: dos-db-admin
+    ports: ["127.0.0.1:${DB_ADMIN_PORT}:8080"]
+    environment:
+      ADMINER_DEFAULT_SERVER: mysql-order
+      ADMINER_DESIGN: pepa-linha
+    depends_on:
+      mysql-order:
+        condition: service_healthy
+    networks: [dos]
+    restart: unless-stopped
