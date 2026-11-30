@@ -1,0 +1,62 @@
+# ---- Maven ----
+target/
+!.mvn/wrapper/maven-wrapper.jar
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.properties
+dependency-reduced-pom.xml
+build/
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+# ---- Node / Angular ----
+node_modules/
+frontend/dist/
+frontend/.angular/
+frontend/npm-debug.log*
+frontend/yarn-error.log
+npm-debug.log
+yarn-error.log
+
+# ---- IDEs ----
+.idea/
+*.iml
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+.factorypath
+*.swp
+
+# ---- OS ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Runtime / local state ----
+*.log
+logs/
+*.pid
+*.class
+*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+!**/libs/*.jar
+
+# Kafka Streams local state (regenerated, can be large and machine-specific)
+kafka-streams/
+/tmp/kafka-streams/
+
+# ---- Secrets ----
+# The committed .env holds only throwaway demo credentials so the stack is
+# reproducible for the grader. Anything real goes in .env.local / .env.*.prod.
+.env.local
+.env.*.local
+*.pem
+*.key
+*.jks
+*.p12
+secrets/
+
+# ---- Exam scaffolding, not part of the deliverable ----
+_tmp_exam.pdf
+_extracted.txt

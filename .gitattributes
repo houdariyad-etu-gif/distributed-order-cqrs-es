@@ -1,0 +1,23 @@
+# Normalise line endings so the repo does not produce phantom diffs when the
+# grader clones it on Linux or macOS from a Windows working copy.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.jar binary
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+*.md   text
+*.yml  text
+*.yaml text
+*.json text
+*.java text
+*.ts   text
+*.html text
+*.css  text
