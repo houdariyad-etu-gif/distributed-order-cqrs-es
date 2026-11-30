@@ -1,0 +1,34 @@
+server:
+  port: ${CUSTOMER_CMD_PORT:9081}
+
+spring:
+  application:
+    name: customer-command-service
+  config:
+    import: "optional:configserver:${CONFIG_URI:http://localhost:8888}"
+  # The relational write model IS the event log: Axon appends one row per event to
+  # DomainEventEntry's table, and rebuilding an aggregate means replaying those rows.
+  # Connection details come from config-server, so the same jar works from an IDE and
+  # inside docker-compose without editing this file.
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+
+axon:
+  eventhandling:
+    processors:
+      live:
+        # Subscribing, not tracking: these handlers publish the integration events to Kafka
+        # inside the committing unit of work, so a broker failure rolls the command back
+        # instead of leaving a fact published for state that was never stored.
+        mode: subscribing
+  axonserver:
+    # Without this the Axon starter keeps probing localhost:8024 at startup and logs
+    # connection warnings even though no Axon Server is deployed.
+    enabled: false
+
+logging:
+  level:
+    org.axonframework: INFO
+    ma.enset.distributedorders: DEBUG

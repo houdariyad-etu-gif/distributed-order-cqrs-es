@@ -1,0 +1,48 @@
+# Override of config/application.yml for Customer-Service, command side.
+# Reached because the app sets spring.application.name=customer-command-service.
+#
+# The datasource holds only Axon's event log (plus its token and snapshot tables): the
+# customer read model lives in customer-query-service, in the same schema but different
+# tables, because a read model must never be queried by the side that writes events.
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3307/customer_db}
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  kafka:
+    publisher:
+      # WAIT, not NONE: the replication publish happens inside the command's unit of
+      # work, so a broker that is down fails the command instead of storing state that
+      # never reaches the replica topic.
+      confirmation-mode: wait
+    producer:
+      properties:
+        acks: all
+        enable.idempotence: true
+
+axon:
+  kafka:
+    # Axon's Kafka extension replicates every committed event to this topic, so the event
+    # log is readable by anything that speaks Kafka, not only by this service.
+    default-topic: ${AXON_KAFKA_DEFAULT_TOPIC:customer-axon-events}
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      properties:
+        acks: all
+        enable.idempotence: true
+  axonserver:
+    # Explicitly off: without this the starter still probes localhost:8024 at boot.
+    enabled: false
+
+app:
+  events-topic: ${APP_EVENTS_TOPIC:customer-events}
+  service-name: customer-command-service
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER:http://localhost:8761}/eureka/
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${random.uuid}

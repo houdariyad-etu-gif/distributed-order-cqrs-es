@@ -40,6 +40,7 @@
         <spring-cloud.version>2023.0.3</spring-cloud.version>
         <axon.version>4.9.4</axon.version>
         <axon-kafka.version>4.9.0</axon-kafka.version>
+        <springdoc.version>2.6.0</springdoc.version>
     </properties>
 
     <dependencyManagement>
@@ -60,6 +61,13 @@
                 <groupId>org.axonframework.extensions.kafka</groupId>
                 <artifactId>axon-kafka-spring-boot-starter</artifactId>
                 <version>${axon-kafka.version}</version>
+            </dependency>
+            <!-- Version is not managed by the Spring Boot parent, so every service that
+                 publishes an OpenAPI document inherits it from here. -->
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+                <version>${springdoc.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
