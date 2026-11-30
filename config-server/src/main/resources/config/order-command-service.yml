@@ -1,0 +1,46 @@
+# Axon's event log for Order lives here, which is also the saga's durable record: replaying
+# the order events shows exactly which reservations were confirmed and which were not.
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3309/order_db}
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  kafka:
+    consumer:
+      group-id: order-command-saga-orchestrator
+
+axon:
+  kafka:
+    default-topic: ${AXON_KAFKA_DEFAULT_TOPIC:order-axon-events}
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    publisher:
+      # WAIT, not NONE: the replication publish happens inside the command's unit of
+      # work, so a broker that is down fails the command instead of storing state that
+      # never reaches the replica topic.
+      confirmation-mode: wait
+    producer:
+      properties:
+        acks: all
+        enable.idempotence: true
+  axonserver:
+    enabled: false
+
+app:
+  events-topic: ${APP_EVENTS_TOPIC:order-events}
+  analytics-topic: ${APP_ANALYTICS_TOPIC:order-events-analytics}
+  inventory-events-topic: ${APP_INVENTORY_EVENTS_TOPIC:inventory-events}
+  inventory-command-topic: ${APP_INVENTORY_COMMAND_TOPIC:inventory-commands}
+  service-name: order-command-service
+  # How long a CREATED order may wait for inventory replies before the sweeper abandons it.
+  # Without a timer, a lost StockReserved would leave the order stuck and its holds unreleased.
+  saga-timeout-seconds: ${APP_SAGA_TIMEOUT_SECONDS:120}
+  saga-sweep-ms: ${APP_SAGA_SWEEP_MS:30000}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER:http://localhost:8761}/eureka/
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${random.uuid}

@@ -1,0 +1,30 @@
+server:
+  port: ${ORDER_CMD_PORT:9083}
+
+spring:
+  application:
+    name: order-command-service
+  config:
+    import: "optional:configserver:${CONFIG_URI:http://localhost:8888}"
+  # Axon's event log for Order lives in this service's own schema; the saga's progress is
+  # reconstructible from those rows, which is what makes a restart safe.
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+
+axon:
+  eventhandling:
+    processors:
+      live:
+        # Subscribing, not tracking: the handlers publish to Kafka inside the committing unit
+        # of work, so a broker failure rolls the order back instead of publishing a fact for
+        # a state that was never stored.
+        mode: subscribing
+  axonserver:
+    enabled: false
+
+logging:
+  level:
+    org.axonframework: INFO
+    ma.enset.distributedorders: DEBUG
