@@ -2,7 +2,7 @@
 target/
 !.mvn/wrapper/maven-wrapper.jar
 .mvn/timing.properties
-.mvn/wrapper/maven-wrapper.properties
+!.mvn/wrapper/maven-wrapper.properties
 dependency-reduced-pom.xml
 build/
 !**/src/main/**/target/
@@ -12,6 +12,8 @@ build/
 node_modules/
 frontend/dist/
 frontend/.angular/
+# package-lock.json is deliberately NOT ignored: frontend/Dockerfile runs npm ci, which
+# fails without it, and the point of committing it is a reproducible image.
 frontend/npm-debug.log*
 frontend/yarn-error.log
 npm-debug.log
