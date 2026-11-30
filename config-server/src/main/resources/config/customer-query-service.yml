@@ -1,0 +1,30 @@
+# Override of config/application.yml for Customer-Service, query side.
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3307/customer_db}
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      # The read model is disposable: it can be dropped and rebuilt by replaying
+      # the topic, so Hibernate is allowed to manage its shape.
+      ddl-auto: update
+    open-in-view: false
+  kafka:
+    consumer:
+      group-id: customer-query-projector
+
+app:
+  events-topic: ${APP_EVENTS_TOPIC:customer-events}
+  service-name: customer-query-service
+
+# No axon.* keys here: the query side has no Axon dependency at all. It is a plain
+# Kafka consumer + JPA read model, which is what makes the two sides independent.
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER:http://localhost:8761}/eureka/
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${random.uuid}

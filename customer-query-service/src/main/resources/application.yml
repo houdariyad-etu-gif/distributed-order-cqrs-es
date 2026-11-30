@@ -1,0 +1,12 @@
+server:
+  port: ${CUSTOMER_QRY_PORT:9181}
+
+spring:
+  application:
+    name: customer-query-service
+  config:
+    import: "optional:configserver:${CONFIG_URI:http://localhost:8888}"
+
+logging:
+  level:
+    ma.enset.distributedorders: DEBUG
