@@ -1,0 +1,63 @@
+spring:
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: false   # explicit routes below; auto-routes would expose /actuator
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: ${ALLOWED_ORIGINS:http://localhost:4200}
+            allowedMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+            allowedHeaders: "*"
+            allowCredentials: true
+      routes:
+        - id: auth
+          uri: lb://auth-service
+          predicates: [ "Path=/api/auth/**" ]
+        - id: customer-query
+          uri: lb://customer-query-service
+          predicates: [ "Path=/api/customers/**" ]
+        - id: customer-command
+          uri: lb://customer-command-service
+          predicates: [ "Path=/api/commands/customers/**" ]
+        - id: inventory-query
+          uri: lb://inventory-query-service
+          predicates: [ "Path=/api/products/**,/api/categories/**" ]
+        - id: inventory-command
+          uri: lb://inventory-command-service
+          predicates: [ "Path=/api/commands/inventory/**" ]
+        - id: order-query
+          uri: lb://order-query-service
+          predicates: [ "Path=/api/orders/**" ]
+        - id: order-command
+          uri: lb://order-command-service
+          predicates: [ "Path=/api/commands/orders/**" ]
+        - id: analytics
+          uri: lb://analytics-service
+          predicates: [ "Path=/api/analytics/**" ]
+
+app:
+  security:
+    # Must match the issuer claim the auth-service puts in its tokens.
+    issuer: ${APP_JWT_ISSUER:distributed-order-system}
+    # JWKS endpoint of auth-service; the gateway fetches the RSA public key from here.
+    jwk-set-uri: ${APP_JWT_JWKS:http://localhost:9000/oauth2/jwks}
+    permit-all:
+      - /api/auth/login
+      - /api/auth/refresh
+      - /api/auth/jwks
+      - /oauth2/jwks
+      - /actuator/health
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER:http://localhost:8761}/eureka/
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${random.uuid}
+
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO

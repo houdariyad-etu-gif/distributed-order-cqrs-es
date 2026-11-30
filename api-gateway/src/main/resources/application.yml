@@ -1,0 +1,29 @@
+server:
+  port: ${GATEWAY_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+  # "optional:" so the gateway still boots when the config server is down, which
+  # matters while demonstrating individual services. Drop the prefix in production
+  # to make a missing configuration fatal instead of silently partial.
+  config:
+    import: "optional:configserver:${CONFIG_URI:http://localhost:8888}"
+  cloud:
+    config:
+      fail-fast:
+        enabled: false
+      retry:
+        max-attempts: 6
+        initial-interval: 2000
+        multiplier: 1.5
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+
+logging:
+  level:
+    root: INFO
