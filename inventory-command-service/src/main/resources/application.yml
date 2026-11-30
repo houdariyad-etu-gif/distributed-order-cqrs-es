@@ -1,0 +1,29 @@
+server:
+  port: ${INVENTORY_CMD_PORT:9082}
+
+spring:
+  application:
+    name: inventory-command-service
+  config:
+    import: "optional:configserver:${CONFIG_URI:http://localhost:8888}"
+  # Axon's event log for Category and Product lives in this service's own schema, and the
+  # reservation ledger is derived from replaying it.
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+
+axon:
+  eventhandling:
+    processors:
+      live:
+        # Subscribing, not tracking: the handlers publish to Kafka inside the committing unit
+        # of work, so a broker failure rolls the reservation back with it.
+        mode: subscribing
+  axonserver:
+    enabled: false
+
+logging:
+  level:
+    org.axonframework: INFO
+    ma.enset.distributedorders: DEBUG

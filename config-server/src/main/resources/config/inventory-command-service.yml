@@ -1,0 +1,43 @@
+# Axon's event log for Category and Product lives here; the sellable catalogue that the UI
+# reads is a projection in inventory-query-service, built from the events this schema stores.
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3308/inventory_db}
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  kafka:
+    consumer:
+      group-id: inventory-command-saga-client
+
+axon:
+  kafka:
+    default-topic: ${AXON_KAFKA_DEFAULT_TOPIC:inventory-axon-events}
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    publisher:
+      # WAIT, not NONE: the replication publish happens inside the command's unit of
+      # work, so a broker that is down fails the command instead of storing state that
+      # never reaches the replica topic.
+      confirmation-mode: wait
+    producer:
+      properties:
+        acks: all
+        enable.idempotence: true
+  axonserver:
+    enabled: false
+
+app:
+  events-topic: ${APP_EVENTS_TOPIC:inventory-events}
+  command-topic: ${APP_COMMAND_TOPIC:inventory-commands}
+  service-name: inventory-command-service
+  # Hold expiry is driven from the order side (OrderSagaTimeoutSweeper abandons the order,
+  # which releases its holds). An inventory-side TTL would need a queryable saga-state table,
+  # and the event-sourced command side deliberately has none.
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER:http://localhost:8761}/eureka/
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${random.uuid}
