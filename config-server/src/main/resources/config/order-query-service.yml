@@ -1,0 +1,29 @@
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3309/order_db}
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  kafka:
+    consumer:
+      group-id: order-query-projector
+
+app:
+  events-topic: ${APP_EVENTS_TOPIC:order-events}
+  customer-events-topic: ${APP_CUSTOMER_EVENTS_TOPIC:customer-events}
+  inventory-events-topic: ${APP_INVENTORY_EVENTS_TOPIC:inventory-events}
+  # Own id, so catching up on customer/product labels never delays the order projection.
+  reference-data-group: ${APP_REFERENCE_DATA_GROUP:order-query-reference-data}
+  service-name: order-query-service
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER:http://localhost:8761}/eureka/
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${random.uuid}

@@ -1,0 +1,12 @@
+server:
+  port: ${ORDER_QRY_PORT:9183}
+
+spring:
+  application:
+    name: order-query-service
+  config:
+    import: "optional:configserver:${CONFIG_URI:http://localhost:8888}"
+
+logging:
+  level:
+    ma.enset.distributedorders: DEBUG
