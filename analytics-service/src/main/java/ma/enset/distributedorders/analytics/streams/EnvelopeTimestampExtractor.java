@@ -11,7 +11,7 @@ import org.apache.kafka.streams.processor.TimestampExtractor;
  *
  * <p>Why it matters here: the publisher writes the Kafka record the moment the aggregate commits,
  * so broker time and business time agree in the happy path. They stop agreeing the first time a
- * consumer falls behind — after a downtime the whole backlog arrives within one second, and with
+ * consumer falls behind - after a downtime the whole backlog arrives within one second, and with
  * wall-clock extraction every order from yesterday would land in the same 5-second bucket.
  */
 public class EnvelopeTimestampExtractor implements TimestampExtractor {

@@ -31,7 +31,7 @@ public class SecurityConfig {
     /**
      * Verification uses the public half of the very pair this service signs with, so the
      * service protects its own administrative endpoints with the same mechanism the
-     * gateway uses for everything else — no shared secret, no second trust domain.
+     * gateway uses for everything else - no shared secret, no second trust domain.
      */
     @Bean
     public JwtDecoder jwtDecoder(JwtKeySource keySource,

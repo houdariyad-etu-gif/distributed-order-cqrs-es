@@ -16,7 +16,7 @@ MAVEN_OPTS="-Djavax.net.ssl.trustStoreType=WINDOWS-ROOT" ./mvnw install -DskipTe
 or persist it in `%USERPROFILE%\.m2\settings.xml` via `<proxies>`/`JAVA_TOOL_OPTIONS`. The
 same applies to IntelliJ: *Settings → Build Tools → Maven → Runner → VM Options*.
 
-Node has the same problem with its own symptom — `npm install` neither errors nor finishes, and
+Node has the same problem with its own symptom - `npm install` neither errors nor finishes, and
 `UNABLE_TO_VERIFY_LEAF_SIGNATURE` appears only when a request times out. Node ships its CA store
 rather than reading Windows', so point it there instead of turning verification off:
 
@@ -31,7 +31,7 @@ The stack publishes 4200, 8080, 8761, 8888, 9000, 8081-8084, 8181-8183, 9092, 90
 
 ```bash
 docker compose down
-# edit .env — every host port is a variable, nothing has to be edited in a service
+# edit .env: every host port is a variable, nothing has to be edited in a service
 docker compose up -d
 ```
 
@@ -73,7 +73,7 @@ probability order:
 1. **`inventory-command-service` is down or not consuming.** Check
    `docker compose ps inventory-command`, then
    `docker exec dos-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic inventory-commands`.
-2. **The product does not exist or has insufficient stock** — the reply is
+2. **The product does not exist or has insufficient stock** - the reply is
    `StockReservationRejected`, which abandons the order. The order's `failureReason` column in
    `/api/orders/{id}` carries the reason; the analytics of it are in `/api/orders/stats`.
 3. **The reply arrived after the timeout sweep had already abandoned it.** Expected behaviour:
@@ -82,7 +82,7 @@ probability order:
    genuinely slow.
 
 The sweep itself is visible in the command service log as
-`Order <id> timed out waiting for stock confirmation after <n>s — abandoning`.
+`Order <id> timed out waiting for stock confirmation after <n>s - abandoning`.
 
 ## 3.6 The read model lags or looks wrong
 
@@ -94,7 +94,7 @@ docker exec dos-kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server
 ```
 
 `LAG` is the number of events not yet applied. Rebuild a projection by rewinding it
-(README §6); every projector writes with a deterministic key and replaces the row instead of
+(README §7); every projector writes with a deterministic key and replaces the row instead of
 incrementing it, so replaying is safe.
 
 If a message is malformed beyond repair it is copied to `<topic>.DLT` and the group keeps
@@ -113,7 +113,7 @@ The gateway verifies tokens against the auth service's JWKS. Two ways to break i
   tokens are invalid and the gateway must refetch the JWKS. Restarting the gateway forces it.
 - **The issuer does not match.** `app.security.issuer` in `config/api-gateway.yml` must equal
   the `iss` claim, which is `app.jwt.issuer` in `config/auth-service.yml`. Both default to
-  `distributed-order-system`, and `APP_JWT_ISSUER` in `.env` sets both — set it on one side
+  `distributed-order-system`, and `APP_JWT_ISSUER` in `.env` sets both - set it on one side
   only and everything is rejected.
 
 ```bash
@@ -179,7 +179,7 @@ These are not hypothetical; each one stopped this stack and each was fixed in th
 
 3. **`No enum constant ...Mode.subscribed`.** The Axon event-processing mode is
    `SUBSCRIBING` / `TRACKING` / `POOLED`. Writing `subscribed` fails property binding at startup,
-   which is a configuration error, not a framework one — the stack dies before the first command.
+   which is a configuration error, not a framework one - the stack dies before the first command.
 
 4. **`Table 'customer_db.domainevententry' doesn't exist`.** Axon's `DomainEventEntry` is mapped
    through Hibernate's physical naming strategy, so the table is `domain_event_entry`, alongside
@@ -197,7 +197,7 @@ These are not hypothetical; each one stopped this stack and each was fixed in th
    `Partial<Category>` the API service already accepts.
 
 A related trap when running a service from an IDE against the compose broker: the host port is
-`${KAFKA_PORT}` — `9092` by default — while `9094` is only the container-side port of the
+`${KAFKA_PORT}` - `9092` by default - while `9094` is only the container-side port of the
 external listener. Pointing `KAFKA_BOOTSTRAP_SERVERS` at `localhost:9094` connects to nothing and
 commands hang until the producer's `max.block.ms` expires.
 
@@ -228,5 +228,5 @@ Three artefacts should then exist, one per mechanism the design claims:
 | topic `customer-events` | The published language: the JSON envelope other contexts and the projections consume |
 
 If the HTTP call takes tens of seconds instead of a couple, read the log for
-`Bootstrap broker ... disconnected` — the command did succeed, but only after a producer
+`Bootstrap broker ... disconnected` - the command did succeed, but only after a producer
 retried its way to a reachable broker.

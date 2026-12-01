@@ -19,7 +19,7 @@ import java.util.Map;
  * service exists, and a restart on either side does not strand an in-flight request.
  *
  * <p>The wire form is a command, but delivery is at-least-once, so the aggregate's
- * reservation key — not this class — is what guarantees a redelivered request holds stock once.
+ * reservation key - not this class - is what guarantees a redelivered request holds stock once.
  */
 @Component
 public class StockCommandConsumer {

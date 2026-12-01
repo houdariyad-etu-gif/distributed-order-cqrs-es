@@ -24,7 +24,7 @@ export const routes: Routes = [
     canActivate: [authGuard]
   },
   {
-    // Declared before orders/:id on purpose — Angular takes the first match, and "new" would
+    // Declared before orders/:id on purpose - Angular takes the first match, and "new" would
     // otherwise be swallowed as an order id.
     path: 'orders/new',
     loadComponent: () => import('./pages/order-new.component').then(m => m.OrderNewComponent),

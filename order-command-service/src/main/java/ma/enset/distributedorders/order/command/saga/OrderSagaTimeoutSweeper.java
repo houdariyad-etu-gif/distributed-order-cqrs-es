@@ -24,8 +24,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Closes the saga when inventory never answers.
  *
- * <p>Without this, an order whose reservation reply is lost — broker restart, consumer crash,
- * a product id nobody holds stock for — sits in CREATED forever and its partial holds are never
+ * <p>Without this, an order whose reservation reply is lost - broker restart, consumer crash,
+ * a product id nobody holds stock for - sits in CREATED forever and its partial holds are never
  * released. Every tracked order older than the timeout is abandoned through the normal command
  * path, so the compensation in {@link OrderSagaOutbox} runs exactly as it would for a rejection.
  *
@@ -36,7 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * saga-state table written by the same unit of work.
  *
  * <p>{@code @EventHandler} here observes the aggregate reaching a terminal step. It runs in the
- * "live" subscribed group, so it only ever sees orders this instance actually published —
+ * "live" subscribed group, so it only ever sees orders this instance actually published -
  * consistent with the in-memory tracking above.
  */
 @ProcessingGroup("live")
@@ -75,7 +75,7 @@ public class OrderSagaTimeoutSweeper {
         });
 
         for (String orderId : expired) {
-            log.warn("Order {} timed out waiting for stock confirmation after {}s — abandoning",
+            log.warn("Order {} timed out waiting for stock confirmation after {}s - abandoning",
                     orderId, timeout.toSeconds());
             CommandMessage<?> cmd = GenericCommandMessage.asCommandMessage(
                     new OrderCommands.AbandonOrderCommand(orderId, "STOCK_CONFIRMATION_TIMEOUT"));

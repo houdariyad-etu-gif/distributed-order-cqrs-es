@@ -4,14 +4,19 @@ Two levels are given: the **domain model** (what the exam actually asks to be sh
 between contexts) and the **CQRS packaging** of one representative service, since the
 command/query split is structurally identical in all three.
 
-## 2.1 Domain model — global
+The blocks are Mermaid, so GitHub draws them on the page itself. In an IDE the Markdown
+preview needs the Mermaid plugin; opening the file in the browser at
+`https://github.com/<owner>/distributed-order-cqrs-es/blob/main/docs/02-class-diagram.md`
+always renders.
+
+## 2.1 Domain model: global
 
 ```mermaid
 classDiagram
     direction LR
 
     class Customer {
-        <<AggregateRoot / EventSourced>>
+        <<EventSourcedAggregate>>
         String id
         String fullName
         String address
@@ -24,14 +29,14 @@ classDiagram
     }
 
     class Category {
-        <<AggregateRoot / EventSourced>>
+        <<EventSourcedAggregate>>
         String id
         String name
         String description
     }
 
     class Product {
-        <<AggregateRoot / EventSourced>>
+        <<EventSourcedAggregate>>
         String id
         String name
         BigDecimal price
@@ -53,7 +58,7 @@ classDiagram
     }
 
     class Order {
-        <<AggregateRoot / EventSourced>>
+        <<EventSourcedAggregate>>
         String id
         String customerId
         LocalDateTime orderDate
@@ -71,7 +76,7 @@ classDiagram
     }
 
     class OrderLine {
-        <<ValueObject / Entity>>
+        <<ValueObject>>
         String id
         String productId
         int quantity
@@ -107,7 +112,7 @@ classDiagram
 classDiagram
     direction LR
     class CustomerView {
-        <<JPA read model>>
+        <<ReadModel>>
         String id
         String fullName
         String email
@@ -116,33 +121,43 @@ classDiagram
         boolean active
     }
     class ProductView {
-        <<JPA read model>>
-        String id, name, categoryId
+        <<ReadModel>>
+        String id
+        String name
+        String categoryId
         BigDecimal price
         int quantityInStock
         ProductState state
     }
     class CategoryView {
-        <<JPA read model>>
-        String id, name, description
+        <<ReadModel>>
+        String id
+        String name
+        String description
     }
     class OrderView {
-        <<JPA read model>>
-        String id, customerId
-        LocalDateTime orderDate, deliveryDate
+        <<ReadModel>>
+        String id
+        String customerId
+        LocalDateTime orderDate
+        LocalDateTime deliveryDate
         String deliveryAddress
         OrderStatus status
         BigDecimal totalAmount
     }
     class OrderLineView {
-        <<JPA read model>>
-        String id, orderId, productId
+        <<ReadModel>>
+        String id
+        String orderId
+        String productId
         int quantity
-        BigDecimal unitPrice, discount
+        BigDecimal unitPrice
+        BigDecimal discount
     }
     class OrderWindowMetric {
-        <<Kafka Streams POJO>>
-        long windowStart, windowEnd
+        <<StreamsPOJO>>
+        long windowStart
+        long windowEnd
         long orderCount
         BigDecimal totalAmount
     }
@@ -178,12 +193,11 @@ classDiagram
     class CustomerDeactivatedEvent
 
     class CustomerAggregate {
-        @Aggregate
         String id
-        @CommandHandler  create()
-        @CommandHandler  updateEmail()
-        @CommandHandler  deactivate()
-        @EventSourcingHandler apply(evt)
+        +create(cmd)
+        +updateEmail(cmd)
+        +deactivate(cmd)
+        +apply(evt)
     }
 
     class EventEnvelope {
@@ -196,21 +210,21 @@ classDiagram
     }
 
     class PublicEventPublisher {
-        @EventListener  onDomainEvent()
-        -KafkaTemplate~String,String~
+        +onDomainEvent(evt)
+        -KafkaTemplate kafkaTemplate
     }
     class CustomerEventConsumer {
-        @KafkaListener  onPublicEvent()
+        +onPublicEvent(envelope)
     }
     class CustomerProjectionService {
         +upsert(evt)
     }
     class CustomerViewRepository {
-        <<Spring Data JPA>>
+        <<Repository>>
     }
     class CustomerQueryController {
-        GET /api/customers
-        GET /api/customers/{id}
+        +list()
+        +getById(id)
     }
 
     Command <|.. AbstractCustomerCommand
@@ -218,18 +232,18 @@ classDiagram
     AbstractCustomerCommand <|-- UpdateCustomerEmailCommand
     AbstractCustomerCommand <|-- DeactivateCustomerCommand
 
-    CustomerAggregate ..> CreateCustomerCommand : @CommandHandler
+    CustomerAggregate ..> CreateCustomerCommand : handles
     CustomerAggregate ..> CustomerCreatedEvent : emits
     DomainEvent <|.. CustomerCreatedEvent
-    CustomerAggregate ..|> DomainEvent : applies
+    CustomerAggregate ..> DomainEvent : applies
 
     PublicEventPublisher --> EventEnvelope : builds
     PublicEventPublisher ..> CustomerAggregate : observes
     CustomerEventConsumer --> CustomerProjectionService
     CustomerProjectionService --> CustomerViewRepository
 
-    note for CustomerAggregate "COMMAND SIDE — state lives in the Kafka\nevent stream, not in a table"
-    note for CustomerQueryController "QUERY SIDE — MySQL is a disposable cache,\nrebuilt by replaying the topic"
+    note for CustomerAggregate "COMMAND SIDE - state lives in the Kafka\nevent stream, not in a table"
+    note for CustomerQueryController "QUERY SIDE - MySQL is a disposable cache,\nrebuilt by replaying the topic"
 ```
 
 ## 2.4 Order saga state machine
@@ -237,8 +251,8 @@ classDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> CREATED : PlaceOrder
-    CREATED --> ACTIVATED : all StockReserved\n(order still within stock)
-    CREATED --> ABANDONED : any StockReservationRejected\n→ release already-held lines
+    CREATED --> ACTIVATED : all lines StockReserved
+    CREATED --> ABANDONED : any StockReservationRejected
     ACTIVATED --> IN_PREPARATION : Prepare
     IN_PREPARATION --> SHIPPED : Ship (confirms stock deduction)
     SHIPPED --> DELIVERED : Deliver

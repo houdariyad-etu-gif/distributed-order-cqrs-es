@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
  * {@link CustomerProjectionService} that replay is harmless.
  *
  * <p>A record that fails three times goes to {@code customer-events.DLT} instead of blocking
- * the partition forever — one malformed event should not stall every customer behind it.
+ * the partition forever - one malformed event should not stall every customer behind it.
  */
 @Component
 public class CustomerEventConsumer {

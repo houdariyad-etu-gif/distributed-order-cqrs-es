@@ -1,4 +1,4 @@
-# Design report — Distributed Order System (CQRS + Event Sourcing)
+# Design report: Distributed Order System (CQRS + Event Sourcing)
 
 This document records *why* the system is shaped the way it is. The topology and the
 class diagrams live in [`docs/01-architecture.md`](../docs/01-architecture.md) and
@@ -11,8 +11,8 @@ the subject sets them.
 ## 1. Technical architecture
 
 **Chosen style:** event-driven microservices, one bounded context per business capability,
-each context physically split into two deployables — a command application and a query
-application — with Kafka as the only shared infrastructure between them.
+each context physically split into two deployables - a command application and a query
+application - with Kafka as the only shared infrastructure between them.
 
 Two rules do most of the work:
 
@@ -27,7 +27,7 @@ makes the split safe.
 
 The consequence the design has to live with is that the system is **eventually consistent
 by construction**. Placing an order returns 202 with an identifier and nothing else, because
-at that instant the order's fate genuinely is undecided — inventory has not answered. The
+at that instant the order's fate genuinely is undecided - inventory has not answered. The
 client is not being spared a synchronous answer, it is being told the truth about a workflow
 that takes a round trip.
 
@@ -44,8 +44,8 @@ that takes a round trip.
 [`docs/02-class-diagram.md`](../docs/02-class-diagram.md) carries the diagrams. Two
 observations about how they were drawn, because they are the reason the code stays small:
 
-The **command half** of every context has the same four shapes — `Aggregate`, `Commands`,
-`Events`, and an `EventPublisher` — and the aggregate is the only class with behaviour.
+The **command half** of every context has the same four shapes - `Aggregate`, `Commands`,
+`Events`, and an `EventPublisher` - and the aggregate is the only class with behaviour.
 Commands are records, events are records, and validation lives in the aggregate rather than
 in the controller, so a command that arrives by Kafka (the saga's) is checked exactly as a
 command that arrives by HTTP.
@@ -60,7 +60,7 @@ The shared `common` module holds what must be identical on both sides of a bound
 `EventEnvelope`, the event-name catalogue, the JSON mapper configuration, and the two enums
 (`OrderStatus`, `ProductState`) whose persisted names cannot change silently.
 
-## 3. Event store deployment — Axon's store on MySQL, Kafka as the replica
+## 3. Event store deployment: Axon's store on MySQL, Kafka as the replica
 
 The subject allows either Axon Server or Kafka. This deployment runs **no Axon Server**: the
 platform already needs MySQL per context and Kafka for integration, so the event store is
@@ -73,7 +73,7 @@ Axon's own and Kafka takes the replication role.
 | Cross-context facts | plain JSON on the public `*-events` topics | the published language other services are allowed to depend on |
 
 Rebuilding an aggregate is therefore a replay of rows in the service's own database, and
-rebuilding a *projection* is a replay of the topic — the two operations a distributed design
+rebuilding a *projection* is a replay of the topic - the two operations a distributed design
 has to support independently.
 
 Two details that cost more time than their size suggests:
@@ -85,9 +85,9 @@ Two details that cost more time than their size suggests:
   needs the broker to be reachable at the moment events are published; the publisher's
   confirmation mode is what decides whether a failed publish rolls the command back.
 
-The cost of the arrangement is stated in `README.md` §7 and shaped the processing-group
-configuration. The `live` handlers — the saga outbox, the timeout sweeper, the reply
-consumer — are pinned to a **subscribing** group:
+The cost of the arrangement is stated in `README.md` §8 and shaped the processing-group
+configuration. The `live` handlers - the saga outbox, the timeout sweeper, the reply
+consumer - are pinned to a **subscribing** group:
 
 ```yaml
 axon:
@@ -100,8 +100,7 @@ axon:
 Subscribing is the choice that makes publication part of the unit of work: the fact reaches
 Kafka before the transaction commits, so a broker failure cannot leave a published event
 describing a state that was never stored. The trade is that these handlers only see events
-published while the process was up. A tracking processor could resume from its stored token —
-the JPA store is a `StreamingEventStore` — at the price of that atomicity. Two mechanisms
+published while the process was up. A tracking processor could resume from its stored token - the JPA store is a `StreamingEventStore` - at the price of that atomicity. Two mechanisms
 cover the gap: the timeout sweeper abandons orders that never received a reply, and the
 projections are replayable from their topics.
 
@@ -109,7 +108,7 @@ projections are replayable from their topics.
 
 `customer-command-service` owns the `Customer` aggregate: creation, e-mail / address / phone
 updates, deactivation and reactivation. Each command produces one event and the aggregate
-rejects what the domain forbids — updating a deactivated customer, or creating a duplicate.
+rejects what the domain forbids - updating a deactivated customer, or creating a duplicate.
 
 `customer-query-service` maintains a `customers` table from `customer-events`. The
 interesting part is what is *not* there: no password, no roles (those belong to the auth
@@ -128,8 +127,8 @@ without reaching into the customer database. The name change *is* still propagat
 Two aggregates, `Category` and `Product`, in the command side. Stock is expressed as three
 numbers rather than one:
 
-- `quantityInStock` — units physically present,
-- `reservedQuantity` — units held by orders that have not shipped,
+- `quantityInStock` - units physically present,
+- `reservedQuantity` - units held by orders that have not shipped,
 - available = the difference, derived by `ProductView.getAvailableQuantity()` and never
   stored. Two columns that can disagree are a bug waiting to happen.
 
@@ -184,14 +183,14 @@ difference between a compensating transaction and a guess.
 Completeness is the part choreography does not give you for free: nothing knows the whole
 flow, so nothing notices an order whose reservation reply never arrives.
 `OrderSagaTimeoutSweeper` keeps the set of orders awaiting a reply and abandons the ones that
-exceed `app.saga-timeout-seconds`. Its state is in memory — the event-sourced command side
+exceed `app.saga-timeout-seconds`. Its state is in memory - the event-sourced command side
 owns no table of "orders in CREATED older than X", and adding one would contradict the split
 the rest of the design rests on. The consequence is bounded and documented: a restart loses
 pending timers, not orders, and a lost order is still visible in the read model as `CREATED`.
 
 Inventory replies re-enter the order aggregate through the command bus
 (`ActivateOrderCommand` / `AbandonOrderCommand`), so a reply is validated by exactly the same
-aggregate rules as an HTTP request — including the "already abandoned" case where the timeout
+aggregate rules as an HTTP request - including the "already abandoned" case where the timeout
 fires just before the reply lands.
 
 ## 7. Technical services
@@ -200,8 +199,7 @@ fires just before the reply lands.
 container needs to know another's host or port. Each client registers a random instance id
 and prefers its IP, which is what makes several replicas of one service distinguishable.
 
-**Config Server** runs on the `native` profile and serves YAML from its own classpath —
-filesystem-backed, no Git server in the topology, and the configuration is versioned by the
+**Config Server** runs on the `native` profile and serves YAML from its own classpath - filesystem-backed, no Git server in the topology, and the configuration is versioned by the
 repository that already contains the code. One shared `application.yml` sets Kafka
 serialisation, `acks=all`, idempotent producers, `auto-offset-reset=earliest` and
 record-level acknowledgement; per-service files add only what differs. A key detail: record
@@ -214,9 +212,9 @@ declared explicitly rather than discovered automatically, because a discovery lo
 have exposed every `/actuator` endpoint of every service. It terminates CORS, validates the
 JWT, and enforces `ADMIN` on writes. The path prefix is the routing key, which is why
 "orders of a customer" is `/api/orders/by-customer/{id}` and not
-`/api/customers/{id}/orders` — the latter would have been routed to Customer-Service.
+`/api/customers/{id}/orders` - the latter would have been routed to Customer-Service.
 
-## 8. Real-time analytics — Kafka Streams, 5-second window
+## 8. Real-time analytics: Kafka Streams, 5-second window
 
 `OrderWindowTopology` reads `order-events-analytics`, keeps `OrderPlaced`, and aggregates
 `(count, total)` per customer-independent global key inside a
@@ -245,10 +243,10 @@ showing an empty chart while orders are arriving.
 
 Retention on the state store is twice the window size: enough to serve the recent history the
 UI plots, small enough that a state-store restore from the changelog stays cheap.
-`at_least_once` processing guarantee is the correct — and only available — setting here, since
+`at_least_once` processing guarantee is the correct - and only available - setting here, since
 the output is a plain topic rather than a transactional producer.
 
-## 9. Frontend — Angular 18
+## 9. Frontend: Angular 18
 
 Standalone components, signals for local state, functional guards and interceptors, lazy
 `loadComponent` routes. All traffic goes through the gateway; no component knows a service's
@@ -261,8 +259,8 @@ The **orders list and dashboard poll**, and the detail page polls while an order
 to demonstrate an eventually consistent system.
 
 The **interceptor replays a request after a token refresh only for `GET`**. A `POST` that
-returned 401 may already have reached its aggregate — the failure was in the reply, not
-necessarily the request — and replaying it would place the order twice. Refresh is
+returned 401 may already have reached its aggregate - the failure was in the reply, not
+necessarily the request - and replaying it would place the order twice. Refresh is
 single-flight, so six parallel 401s produce one token exchange.
 
 The session is held in memory rather than `localStorage`. A refresh is required after a page
@@ -272,7 +270,7 @@ readable by any script that gets onto the page.
 The analytics page draws one bar per window and fills empty windows with zero-height bars.
 Omitting them would make a quiet minute look like a gap in the pipeline.
 
-## 10. Security — OAuth2 / JWT
+## 10. Security: OAuth2 / JWT
 
 `auth-service` issues RS256 tokens. Asymmetric signing is the core decision: the gateway
 fetches the public half from `/oauth2/jwks` and can verify tokens but cannot mint them. With
@@ -288,7 +286,7 @@ throwaway digest, so response time does not reveal which accounts exist, and the
 body is identical for a wrong address and a wrong password.
 
 Roles are claimed as `roles: ["ADMIN"]` and converted to `ROLE_ADMIN` authorities by a
-`JwtAuthenticationConverter` in the gateway — the claim name and the authority prefix have to
+`JwtAuthenticationConverter` in the gateway - the claim name and the authority prefix have to
 agree in two different applications, which is precisely the kind of rule mismatch that
 silently makes an authorisation check unreachable.
 
@@ -307,13 +305,13 @@ Nineteen containers, and the interesting content is in the ordering and the addr
 last two are the Kafka UI and a database browser: a demonstration goes better when the person
 watching can see the topics and the projection tables instead of trusting a log.
 
-Kafka exposes **two client listeners** — `kafka:9092` for containers, `localhost:9092` for a
+Kafka exposes **two client listeners** - `kafka:9092` for containers, `localhost:9092` for a
 service started from an IDE. One advertised address cannot serve both, because `kafka` does
 not resolve outside the compose network.
 
 Topics are created by a **one-shot container** with `auto.create.topics.enable=false`. A typo
 in a topic name then fails at startup instead of silently forking a second stream nobody
-consumes — the easiest way to lose events while every dashboard still looks green.
+consumes - the easiest way to lose events while every dashboard still looks green.
 
 The **command sides have no MySQL dependency**. They persist only their event stream; giving
 them a database `depends_on` would make the compose file state something about the
@@ -347,6 +345,6 @@ An outbox row written in the same transaction as the append and drained by a tra
 processor: that keeps the atomic publication the subscribing group has today *and* gains the
 restart-safety a stored token brings. The same table would hold the saga's pending set, so an
 order mid-flight survives a crash instead of depending on an in-memory timer. Testcontainers
-covering the saga's four interleavings — reply-before-timeout, timeout-before-reply, duplicate
+covering the saga's four interleavings - reply-before-timeout, timeout-before-reply, duplicate
 reply, and rejected reservation. A refresh-token store in the auth service so a session can
 actually be revoked.

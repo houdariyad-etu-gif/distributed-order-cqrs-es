@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
  * Publishes order facts to the two topics that consume them: order-events for the query
  * projection, order-events-analytics for Kafka Streams.
  *
- * <p>Two topics, not one, because they have opposite retention needs — the projection wants
+ * <p>Two topics, not one, because they have opposite retention needs - the projection wants
  * the full history to be replayable, the analytics window store would grow without bound on
  * a shared topic and can be rebuilt from order-events anyway.
  *

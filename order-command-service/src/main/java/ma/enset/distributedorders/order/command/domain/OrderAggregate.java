@@ -25,7 +25,7 @@ import static org.axonframework.modelling.command.AggregateLifecycle.apply;
  * component turns each {@code OrderPlaced} into per-line stock reservation commands on Kafka.
  * Inventory answers arrive back as {@code RecordStockReserved} / {@code RecordStockRejected}
  * commands issued by the saga consumer, never by a remote call. So the aggregate's only view
- * of the outside world is "how many of my lines are confirmed" — exactly enough to decide
+ * of the outside world is "how many of my lines are confirmed" - exactly enough to decide
  * ACTIVATED versus ABANDONED, and it keeps the aggregate testable without a broker.
  *
  * <p>Transitions are guarded by {@link #requireStatus}, so shipping an already-delivered order

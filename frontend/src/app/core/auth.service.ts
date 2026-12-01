@@ -15,7 +15,7 @@ export interface Session {
  * Keeps the session in memory only.
  *
  * localStorage would survive a page reload, and it would also survive being read by any script
- * that ever gets onto the page — which is exactly the trade a JWT-in-localStorage app accepts.
+ * that ever gets onto the page - which is exactly the trade a JWT-in-localStorage app accepts.
  * For this demo a reload means signing in again, and that is the honest cost of not storing it.
  */
 @Injectable({ providedIn: 'root' })

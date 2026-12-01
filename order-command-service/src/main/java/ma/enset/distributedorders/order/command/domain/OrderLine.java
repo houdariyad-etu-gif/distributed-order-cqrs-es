@@ -9,7 +9,7 @@ import java.util.Objects;
  *
  * <p>Deliberately not an {@code @Entity} and not backed by a table on the command side: it is
  * reconstructed from the event stream like every other field. The {@code reserved} flag is the
- * saga's progress marker, and it lives in the event history rather than in a workflow table —
+ * saga's progress marker, and it lives in the event history rather than in a workflow table -
  * which is what allows a restart to resume from the last event instead of a stale row.
  */
 public class OrderLine {

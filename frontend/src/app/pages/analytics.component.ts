@@ -107,7 +107,7 @@ export class AnalyticsComponent implements OnInit, OnDestroy {
   }
 
   tip(row: OrderWindowRow) {
-    return `${new Date(row.windowStart).toLocaleTimeString()} — ${row.orderCount} order(s), ${row.totalAmount}`;
+    return `${new Date(row.windowStart).toLocaleTimeString()} - ${row.orderCount} order(s), ${row.totalAmount}`;
   }
 
   private tick() {

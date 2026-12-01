@@ -24,7 +24,7 @@ import java.util.Map;
 
 /**
  * Read side of Order-Service. Shapes follow the screens, not the aggregate: a list returns the
- * header only, a detail returns header plus lines. That freedom is the payoff of CQRS — a new
+ * header only, a detail returns header plus lines. That freedom is the payoff of CQRS - a new
  * query is added here without touching a line of command-side code.
  */
 @RestController
@@ -89,7 +89,7 @@ public class OrderQueryController {
 
     /**
      * How many orders sit in CREATED is the number that tells you the saga or the inventory
-     * reply path has stopped keeping up — something no single-service metric would reveal.
+     * reply path has stopped keeping up - something no single-service metric would reveal.
      */
     @GetMapping("/orders/stats")
     public Map<String, Object> stats() {

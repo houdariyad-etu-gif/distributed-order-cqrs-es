@@ -35,7 +35,7 @@ import java.util.Map;
  * moved since.
  *
  * <p>No orchestrator service exists. Nothing knows the whole flow, which is the trade-off of
- * choreography — the workflow lives in this class plus the aggregate, and docs carry the
+ * choreography - the workflow lives in this class plus the aggregate, and docs carry the
  * state machine.
  */
 @ProcessingGroup("live")

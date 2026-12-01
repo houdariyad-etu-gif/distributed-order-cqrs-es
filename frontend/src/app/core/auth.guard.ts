@@ -9,7 +9,7 @@ export const authGuard: CanActivateFn = () => {
 };
 
 /**
- * Cosmetic on its own — the gateway is what actually enforces ADMIN on writes. This only stops
+ * Cosmetic on its own - the gateway is what actually enforces ADMIN on writes. This only stops
  * the UI from offering a button the server will refuse.
  */
 export const adminGuard: CanActivateFn = () => {

@@ -24,7 +24,7 @@ import { Customer, NewOrderLine, Product } from '../core/models';
           <select [(ngModel)]="customerId">
             <option value="">Choose a customer…</option>
             @for (c of customers(); track c.id) {
-              <option [value]="c.id">{{ c.fullName }} — {{ c.email }}</option>
+              <option [value]="c.id">{{ c.fullName }} - {{ c.email }}</option>
             }
           </select>
         </label>
@@ -41,7 +41,7 @@ import { Customer, NewOrderLine, Product } from '../core/models';
         <select style="flex:3" [(ngModel)]="pickedId">
           <option value="">Choose an available product…</option>
           @for (p of sellable(); track p.id) {
-            <option [value]="p.id">{{ p.name }} — {{ p.price }} ({{ p.availableQuantity }} free)</option>
+            <option [value]="p.id">{{ p.name }} - {{ p.price }} ({{ p.availableQuantity }} free)</option>
           }
         </select>
         <input style="flex:1" type="number" min="1" [(ngModel)]="quantity">
@@ -89,7 +89,7 @@ import { Customer, NewOrderLine, Product } from '../core/models';
     @if (placedId()) {
       <div class="alert ok" style="margin-top:18px">
         Order <span class="mono">{{ placedId() }}</span> accepted. It starts in CREATED and moves
-        once inventory answers —
+        once inventory answers -
         <a [routerLink]="['/orders', placedId()]">open it</a>.
       </div>
     }

@@ -1,7 +1,7 @@
-# Distributed Order System — CQRS + Event Sourcing on Kafka
+# Distributed Order System: CQRS + Event Sourcing on Kafka
 
-An order-management platform built as three event-driven microservices — **Customer**,
-**Inventory**, **Order** — where every service is split into an independent command
+An order-management platform built as three event-driven microservices - **Customer**,
+**Inventory**, **Order** - where every service is split into an independent command
 application and query application, each command side keeps its aggregate's event log in
 Axon's event store on its own MySQL and replicates that log to Kafka, and a Kafka Streams
 processor counts orders over a tumbling 5-second window.
@@ -9,9 +9,50 @@ processor counts orders over a tumbling 5-second window.
 Spring Boot 3.3.4 · Spring Cloud 2023.0.3 · Axon Framework 4.9.4 (+ axon-kafka 4.9.0) ·
 Kafka 4.2 (KRaft, apache/kafka image) · MySQL 8.4 · Java 21 · Angular 18
 
----
+## 1. Architecture at a glance
 
-## 1. Quick start
+```mermaid
+flowchart LR
+    SPA["Angular SPA :4200"]
+    GW["API Gateway :8080"]
+    AUTH["auth-service :9000"]
+    KAF{{"Kafka topics"}}
+    RM[("read model tables")]
+    AN["analytics-service"]
+
+    subgraph C ["Command side: Axon aggregates"]
+        CC["customer-command"]
+        IC["inventory-command"]
+        OC["order-command"]
+    end
+
+    subgraph ES ["Event store: one MySQL per context"]
+        EV[("domain_event_entry")]
+    end
+
+    subgraph Q ["Query side: JPA projections"]
+        CQ["customer-query"]
+        IQ["inventory-query"]
+        OQ["order-query"]
+    end
+
+    SPA -->|"Bearer JWT"| GW
+    AUTH -.->|"JWKS"| GW
+    GW -->|"commands"| C
+    GW -->|"queries"| Q
+    C -->|"append"| ES
+    C -->|"replicate and publish"| KAF
+    OC -->|"reserve and release"| KAF
+    KAF -->|"project"| Q
+    Q --> RM
+    KAF -->|"analytics feed"| AN
+```
+
+Writes never touch a read table and reads never touch an aggregate: the only thing the two
+sides share is the event stream. `docs/01-architecture.md` gives the same topology with the
+reasoning per edge, `docs/02-class-diagram.md` the models inside each box.
+
+## 2. Quick start
 
 ```bash
 docker compose up -d --build  # 19 containers
@@ -32,12 +73,12 @@ open http://localhost:9098      # Adminer: the three projection databases
 ```
 
 Sign in with `admin@dos.ma` / `admin123` (writes allowed) or `customer@dos.ma` /
-`customer123` (reads only — the gateway rejects its commands with 403).
+`customer123` (reads only - the gateway rejects its commands with 403).
 
 Every business service also publishes its own API document, on its own port and outside the
 gateway: `http://localhost:8183/swagger-ui.html` for the order read side, for instance.
 
-## 2. Walkthrough without the UI
+## 3. Walkthrough without the UI
 
 ```bash
 TOKEN=$(curl -s localhost:8080/api/auth/login -H 'Content-Type: application/json' \
@@ -57,7 +98,7 @@ PRODUCT=$(curl -s "${AUTH[@]}" localhost:8080/api/commands/inventory/products \
 curl -s "${AUTH[@]}" localhost:8080/api/commands/customers \
   -d '{"fullName":"Houda","email":"houda@example.ma","address":"Mohammedia","phone":"0600000000"}' | jq
 
-# order — returns 202 while the stock reservation is still in flight
+# order: returns 202 while the stock reservation is still in flight
 curl -s "${AUTH[@]}" localhost:8080/api/commands/orders \
   -d "{\"customerId\":\"<id>\",\"deliveryAddress\":\"Mohammedia\",\"deliveryDate\":\"2026-12-20T10:00:00\",
        \"lines\":[{\"productId\":\"$PRODUCT\",\"quantity\":2,\"unitPrice\":1200.00,\"discount\":50.00}]}" | jq
@@ -71,18 +112,18 @@ curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/api/orders/recent | jq 
 # ACTIVATED  → holds confirmed, the saga is done
 ```
 
-Then `…/api/commands/orders/{id}/shipment` — the stock is finally deducted, not held:
+Then `…/api/commands/orders/{id}/shipment` - the stock is finally deducted, not held:
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/api/products/$PRODUCT | jq '{quantityInStock,reservedQuantity}'
 ```
 
-## 3. Ports
+## 4. Ports
 
 | Host | Container | Service |
 |---|---|---|
 | 4200 | 80 | Angular SPA (nginx, proxies `/api` to the gateway) |
-| 8080 | 8080 | API gateway — the only entry point the client uses |
+| 8080 | 8080 | API gateway - the only entry point the client uses |
 | 9000 | 9000 | auth-service (JWT, JWKS) |
 | 8761 | 8761 | Eureka |
 | 8888 | 8888 | Config server (`native` profile, filesystem) |
@@ -92,10 +133,10 @@ curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/api/products/$PRODUCT |
 | 8084 | 9084 | Kafka Streams analytics |
 | 9092 | 9094 | Kafka (host listener; containers use `kafka:9092`) |
 | 3307 / 3308 / 3309 | 3306 | MySQL customer / inventory / order |
-| 9099 | 8080 | Kafka UI — loopback only, no authentication |
-| 9098 | 8080 | Adminer — loopback only, connects to any of the three MySQL hosts |
+| 9099 | 8080 | Kafka UI - loopback only, no authentication |
+| 9098 | 8080 | Adminer - loopback only, connects to any of the three MySQL hosts |
 
-## 4. Topics
+## 5. Topics
 
 | Topic | Written by | Read by | Why it exists |
 |---|---|---|---|
@@ -109,7 +150,7 @@ curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/api/products/$PRODUCT |
 | `order-events-analytics` | order command | Kafka Streams | so a backfill cannot slow the projector |
 | `analytics-orders-window` | Kafka Streams | anyone | durable window results |
 
-## 5. Run one service from an IDE
+## 6. Run one service from an IDE
 
 The compose file publishes a second Kafka listener on `localhost:9092`, so infrastructure
 can stay in Docker while a service runs in the IDE:
@@ -129,7 +170,7 @@ proxy certificate is being rejected by the JDK: run with
 Every address in `config-server/src/main/resources/config/` keeps a `localhost` default,
 so no configuration file needs editing for this.
 
-## 6. Rebuilding a read model
+## 7. Rebuilding a read model
 
 The projections are derived, never authoritative. To rebuild one, reset its consumer
 offsets to the beginning of its topic:
@@ -145,7 +186,7 @@ Every projector writes with a deterministic key (`orderId`, `orderId|orderLineId
 full replacement of the row rather than an increment, so replaying a week of events yields
 the same tables it produced the first time.
 
-## 7. Known limits
+## 8. Known limits
 
 Written deliberately, in the order they will bite:
 
@@ -153,22 +194,22 @@ Written deliberately, in the order they will bite:
   handlers run inside the committing unit of work, so a Kafka failure rolls the command
   back instead of publishing a fact for a state that was never stored. The price is that
   they only see events published while the process was up: a tracking processor could
-  resume from its stored token — Axon's JPA event store *is* a `StreamingEventStore` — but
+  resume from its stored token - Axon's JPA event store *is* a `StreamingEventStore` - but
   it would give up that atomicity. The order-timeout sweeper and the replay procedure
   above are the compensations.
 - **Delivery is at-least-once, not exactly-once.** Handled by making writes idempotent
   rather than by transactions across topics.
 - **The saga has no orchestrator and no state table.** Its pending set lives in memory,
-  so a command-service restart abandons no order that was mid-flight — it simply lets the
+  so a command-service restart abandons no order that was mid-flight - it simply lets the
   timeout sweep miss it until the order is touched again.
 - **The JWT key is generated at boot** unless `APP_JWT_PRIVATE_KEY_PEM` is set, so a
   restart invalidates tokens and the gateway refetches the JWKS.
-- **No automated tests ship with this repository.** Verification is the walkthrough in §2
+- **No automated tests ship with this repository.** Verification is the walkthrough in §3
   plus the endpoints under `/actuator/health`.
 - **Roles are coarse**: `ADMIN` may issue commands, `USER` may read. The gateway is the
   single place that enforces it.
 
-## 8. Repository layout
+## 9. Repository layout
 
 ```
 common/                     shared events, envelopes, JSON config, domain enums
@@ -182,6 +223,9 @@ docs/                       architecture · class diagrams · troubleshooting
 report/                     design report, one section per deliverable
 config-server/src/main/resources/config/   every service's externalised configuration
 docker/service.Dockerfile   one parameterised image definition for all Spring services
+.editorconfig .gitattributes .gitignore     indentation, line endings, ignored paths
+LICENSE                                     the usual permissive licence, so the repo is
+                                            not "all rights reserved" by default
 ```
 
 `docs/01-architecture.md` explains the topology, `docs/02-class-diagram.md` the domain

@@ -12,8 +12,7 @@ Event-driven microservices, each one split into an independent **command side** 
 | **Integration bus** (CQRS projection + choreography) | Plain JSON events on public `<service>-events` topics | At-least-once delivery, consumed by query sides, the saga and Kafka Streams |
 
 The private topics are **internal** to a bounded context and their payload is Axon's own
-serialised `EventMessage`. The public topics are the **published language** of the context —
-stable JSON that other contexts are allowed to depend on. Keeping them apart means the
+serialised `EventMessage`. The public topics are the **published language** of the context - stable JSON that other contexts are allowed to depend on. Keeping them apart means the
 aggregate internals can be refactored without breaking any consumer. Rebuilding an aggregate
 replays the table; rebuilding a projection replays the topic.
 
@@ -62,12 +61,12 @@ replays the table; rebuilding a projection replays the topic.
 ## 1.4 Design decisions and their cost
 
 **Why Axon's own event store rather than Axon Server.** The subject allows either. Axon
-Server is the better *store* — gap-free tracking tokens, automatic snapshots, a console — but
+Server is the better *store* - gap-free tracking tokens, automatic snapshots, a console - but
 it is a second event backbone with its own failure mode, and this stack already runs MySQL
 per context plus Kafka for projection, choreography and stream processing. So the aggregate
 log stays in Axon's JPA store inside the context's own schema, and `axon-kafka` publishes
 that same log to Kafka. The price: nothing manages the replication for you, and offset
-management becomes our problem — Spring Kafka commits offsets after the projection
+management becomes our problem - Spring Kafka commits offsets after the projection
 transaction, and the topic's `retention.ms` caps how far back a full rebuild can replay.
 See §3 of the report.
 
@@ -79,7 +78,7 @@ collapse them into one instance with three schemas if the machine is small.
 **Why choreography rather than orchestration for the saga.** `order-command` emits
 `StockReserved`/`StockReservationRejected` and reacts to them; nobody holds the flow.
 This is the natural fit for an event-driven brief and it exercises the compensation path
-visibly. The cost is that the workflow is not readable in one class — the state machine the code
+visibly. The cost is that the workflow is not readable in one class - the state machine the code
 deliberately does not carry is written out in §6 of `report/RAPPORT.md`.
 
 **Why JWT at the gateway and not in each service.** Validating the same RSA signature in
@@ -90,7 +89,7 @@ caveat is that a client able to reach port 9181 directly bypasses authorisation.
 
 **Sync vs async.** Every cross-context interaction is an event. There is no blocking
 call from one service to another, so no cascading timeout, and the query sides keep
-serving reads while a command side is down — at the cost of **eventual consistency**,
+serving reads while a command side is down - at the cost of **eventual consistency**,
 which is user-visible: an order shows `CREATED` for a few hundred milliseconds before
 the saga moves it to `ACTIVATED`.
 
@@ -99,7 +98,7 @@ the saga moves it to `ACTIVATED`.
 | Concern | Position taken |
 |---|---|
 | Read-your-own-write | Not guaranteed across contexts. The SPA polls the order until the projection catches up. |
-| Delivery semantics | At-least-once. Consumers must therefore be **idempotent** — every projection uses an upsert keyed by aggregate id, every saga step checks current status first. |
+| Delivery semantics | At-least-once. Consumers must therefore be **idempotent** - every projection uses an upsert keyed by aggregate id, every saga step checks current status first. |
 | Ordering | Per-key only. Kafka orders events sharing a message key (the aggregate id); two different orders may interleave, which is fine because they are independent. |
 | Poison messages | `DeadLetterPublishingRecoverer`, 3 retries, topic `<name>.DLT`. |
 | Event schema drift | Every public event carries `eventType`, `aggregateId`, `occurredAt`, `schemaVersion`. Consumers ignore unknown types instead of crashing. |
@@ -107,6 +106,6 @@ the saga moves it to `ACTIVATED`.
 
 ## 1.6 Cross-cutting
 
-OpenFeign is absent on purpose — it would reintroduce synchronous coupling. `spring-boot-starter-actuator`
+OpenFeign is absent on purpose - it would reintroduce synchronous coupling. `spring-boot-starter-actuator`
 exposes health/metrics, Micrometer traces a correlation id (`X-Correlation-Id`, echoed in
 every event envelope) so a command can be followed across topics into its projections.

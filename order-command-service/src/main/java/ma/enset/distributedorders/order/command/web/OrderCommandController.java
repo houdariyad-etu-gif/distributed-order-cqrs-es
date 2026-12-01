@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>Placement returns ACCEPTED with the id rather than the finished order. The stock
  * reservation is asynchronous, so a synchronous "here is your ACTIVATED order" reply would
- * either have to block on inventory — coupling the two services — or lie about a status that
+ * either have to block on inventory - coupling the two services - or lie about a status that
  * has not been decided yet. The client polls the read model instead.
  */
 @RestController
@@ -77,7 +77,7 @@ public class OrderCommandController {
 
     /**
      * Waits briefly for the aggregate to accept the command. The timeout is not a
-     * request/response round trip with inventory — it only bounds the local command dispatch,
+     * request/response round trip with inventory - it only bounds the local command dispatch,
      * so a broker outage surfaces as 504 rather than a hung request.
      */
     private ResponseEntity<Map<String, Object>> await(String key, String id,

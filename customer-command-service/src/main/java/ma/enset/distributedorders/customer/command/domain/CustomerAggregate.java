@@ -13,7 +13,7 @@ import static org.axonframework.modelling.command.AggregateLifecycle.apply;
  * Event-sourced Customer aggregate.
  *
  * <p>There is no Customer row in MySQL on this side and there must not be: the fields below
- * are rebuilt by replaying the Kafka stream, which is exactly the point of event sourcing —
+ * are rebuilt by replaying the Kafka stream, which is exactly the point of event sourcing -
  * state is derived, never authored.
  *
  * <p>Every mutator validates against current state and then only applies an event.

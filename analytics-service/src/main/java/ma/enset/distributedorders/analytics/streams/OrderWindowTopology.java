@@ -33,7 +33,7 @@ import java.time.Instant;
  * Real-time order analytics: how many orders and how much money per tumbling window.
  *
  * <p>Input is the analytics copy of the order facts rather than order-events. Same messages, but
- * the two consumers have opposite retention needs — a state store full of 5-second windows has no
+ * the two consumers have opposite retention needs - a state store full of 5-second windows has no
  * business sitting next to the full replayable history the query side keeps.
  *
  * <p>Everything is keyed to one constant so each window holds a single global total. That is the

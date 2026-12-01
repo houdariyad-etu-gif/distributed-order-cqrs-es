@@ -18,7 +18,7 @@ import java.util.Map;
 
 /**
  * All reads go through here. The endpoint set mirrors what the SPA needs, not the aggregate:
- * that freedom is the payoff of CQRS — a read model can grow a new query without touching
+ * that freedom is the payoff of CQRS - a read model can grow a new query without touching
  * a single line of command-side code.
  */
 @RestController

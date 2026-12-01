@@ -6,7 +6,7 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.kafka.annotation.EnableKafka;
 
 /**
- * Read half of Customer-Service. No Axon on the classpath at all — that is the proof the
+ * Read half of Customer-Service. No Axon on the classpath at all - that is the proof the
  * two sides really are independent: this application can be deployed, scaled and restarted
  * without the command side existing.
  */
