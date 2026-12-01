@@ -1,0 +1,26 @@
+# Applies to anyone opening the repo in an IDE that honours EditorConfig
+# (IntelliJ IDEA and VS Code do natively). It exists so a Java file edited on one
+# machine does not come back as a whole-file reindent from another.
+# Line endings themselves are fixed by .gitattributes, not here.
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml,json,html,css,ts,js}]
+indent_size = 2
+
+[*.{cmd,bat,ps1}]
+end_of_line = crlf
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.properties]
+indent_size = 1
