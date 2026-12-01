@@ -1,9 +1,11 @@
 # Design report: Distributed Order System (CQRS + Event Sourcing)
 
-This document records *why* the system is shaped the way it is. The topology and the
-class diagrams live in [`docs/01-architecture.md`](../docs/01-architecture.md) and
-[`docs/02-class-diagram.md`](../docs/02-class-diagram.md); how to start it and what it
-cannot do live in [`README.md`](../README.md). One section per deliverable, in the order
+This document records *why* the system is shaped the way it is. The two diagrams the subject
+asks for are reproduced here, in §1 and §2; the extended set (read models, the CQRS
+packaging of one service, the saga state machine) is in
+[`docs/01-architecture.md`](../docs/01-architecture.md) and
+[`docs/02-class-diagram.md`](../docs/02-class-diagram.md), and how to start the stack or what
+it cannot do is in [`README.md`](../README.md). One section per deliverable, in the order
 the subject sets them.
 
 ---
@@ -39,10 +41,158 @@ that takes a round trip.
 | Coordination | choreography, order events drive inventory commands | orchestrator service: needs a state table and becomes the hub |
 | Discovery | Eureka + `lb://` in the gateway | fixed URLs: no independent deployment |
 
+The shape those decisions produce, with the two halves of every context drawn separately
+because they are deployed separately:
+
+```mermaid
+flowchart TB
+    SPA["Angular 18 SPA :4200"]
+
+    subgraph EDGE ["Technical services"]
+        GW["api-gateway :8080"]
+        AUTH["auth-service :9000"]
+        EUR["eureka-server :8761"]
+        CFG["config-server :8888"]
+    end
+
+    subgraph CMD ["Command side: one deployable per context"]
+        CC["customer-command"]
+        IC["inventory-command"]
+        OC["order-command"]
+    end
+
+    subgraph STO ["Authoritative state"]
+        EV[("Axon event store per context: domain_event_entry")]
+        KAF{{"Kafka: private axon topics plus public events topics"}}
+    end
+
+    subgraph QRY ["Query side: one deployable per context"]
+        CQ["customer-query"]
+        IQ["inventory-query"]
+        OQ["order-query"]
+    end
+
+    RM[("MySQL read models: disposable, rebuilt from the topics")]
+    AN["analytics-service: Kafka Streams, 5-second tumbling window"]
+
+    SPA --> GW
+    GW --> AUTH
+    GW --> CMD
+    GW --> QRY
+    CMD --> EV
+    EV --> KAF
+    OC -->|"reserve and release"| KAF
+    KAF -->|"commands"| IC
+    KAF --> QRY
+    QRY --> RM
+    KAF --> AN
+    CMD -.-> EUR
+    QRY -.-> EUR
+    CMD -.-> CFG
+```
+
 ## 2. Global class diagram
 
-[`docs/02-class-diagram.md`](../docs/02-class-diagram.md) carries the diagrams. Two
-observations about how they were drawn, because they are the reason the code stays small:
+[`docs/02-class-diagram.md`](../docs/02-class-diagram.md) carries the full set: the read
+models and the CQRS packaging of one representative service. The global domain model itself is
+reproduced here, because it is the deliverable the subject asks for.
+
+```mermaid
+classDiagram
+    direction LR
+
+    class Customer {
+        <<EventSourcedAggregate>>
+        String id
+        String fullName
+        String address
+        String email
+        String phone
+        boolean active
+        +create(CreateCustomerCmd)
+        +updateEmail(UpdateCustomerEmailCmd)
+        +deactivate(DeactivateCustomerCmd)
+    }
+
+    class Category {
+        <<EventSourcedAggregate>>
+        String id
+        String name
+        String description
+    }
+
+    class Product {
+        <<EventSourcedAggregate>>
+        String id
+        String name
+        BigDecimal price
+        int quantityInStock
+        int reservedQuantity
+        ProductState state
+        String categoryId
+        +reserve(ReserveStockCmd)
+        +release(ReleaseStockCmd)
+        +confirm(ConfirmStockDeductionCmd)
+    }
+
+    class ProductState {
+        <<enumeration>>
+        AVAILABLE
+        OUT_OF_STOCK
+        IN_PRODUCTION
+        DISCONTINUED
+    }
+
+    class Order {
+        <<EventSourcedAggregate>>
+        String id
+        String customerId
+        LocalDateTime orderDate
+        LocalDateTime deliveryDate
+        String deliveryAddress
+        OrderStatus status
+        BigDecimal totalAmount
+        List~OrderLine~ lines
+        +place(PlaceOrderCmd)
+        +activate(ActivateOrderCmd)
+        +abandon(AbandonOrderCmd)
+        +startPreparation()
+        +ship()
+        +deliver()
+    }
+
+    class OrderLine {
+        <<ValueObject>>
+        String id
+        String productId
+        int quantity
+        BigDecimal unitPrice
+        BigDecimal discount
+        +lineTotal() BigDecimal
+    }
+
+    class OrderStatus {
+        <<enumeration>>
+        CREATED
+        ACTIVATED
+        ABANDONED
+        IN_PREPARATION
+        SHIPPED
+        DELIVERED
+    }
+
+    Order "1" *-- "0..*" OrderLine : contains
+    Order ..> Customer : customerId (reference only)
+    OrderLine ..> Product : productId (reference only)
+    Product "*" --> "1" Category : belongs to
+    Product --> ProductState
+    Order --> OrderStatus
+    Customer "1" --> "0..*" Order : places
+
+    note for Order "Cross-context links are held as IDs, never as\nobject references. No FK spans a database."
+```
+
+Two observations about how it was drawn, because they are the reason the code stays small:
 
 The **command half** of every context has the same four shapes - `Aggregate`, `Commands`,
 `Events`, and an `EventPublisher` - and the aggregate is the only class with behaviour.
@@ -158,6 +308,21 @@ reservation event lands the same key with the same quantity.
 The `Order` aggregate is a state machine over
 `CREATED → ACTIVATED → IN_PREPARATION → SHIPPED → DELIVERED`, with `ABANDONED` reachable
 before shipment. Two invariants are enforced inside the aggregate, not in a controller:
+
+```mermaid
+stateDiagram-v2
+    [*] --> CREATED : PlaceOrder
+    CREATED --> ACTIVATED : all lines StockReserved
+    CREATED --> ABANDONED : any StockReservationRejected
+    ACTIVATED --> IN_PREPARATION : Prepare
+    IN_PREPARATION --> SHIPPED : Ship confirms the stock deduction
+    SHIPPED --> DELIVERED : Deliver
+    ABANDONED --> [*]
+    DELIVERED --> [*]
+
+    CREATED --> CREATED : StockReserved for some lines only
+    ACTIVATED --> ABANDONED : Cancel before shipment
+```
 
 *Prices are frozen.* A line stores `unitPrice` and `discount` as they were when the order was
 placed, so a later catalogue change cannot reprice a committed order. `lineTotal` is derived
